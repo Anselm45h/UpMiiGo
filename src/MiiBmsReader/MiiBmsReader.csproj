@@ -60,6 +60,7 @@
   <ItemGroup Condition="'$(UpMiiGoStore)' == 'play'">
     <AndroidManifestOverlay Include="Play\AndroidManifest.play.xml" />
     <Compile Remove="Platform\CarApp.cs" />
+    <Compile Remove="Platform\CarSocGauge.cs" />
   </ItemGroup>
 
   <ItemGroup>

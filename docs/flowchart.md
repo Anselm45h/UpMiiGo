@@ -51,7 +51,7 @@ flowchart TD
     CLOSE -- "Ladevorgang läuft" --> KEEP2["HandOverToBackground:<br/>Hintergrund trennt nach Ladeende"]
     CLOSE -- sonst --> DISC["Neuverbinden abbrechen,<br/>Verbindung trennen"]
 
-    AA(["Android Auto<br/>UpMiiGoCarAppService"]) --> AAS["BatteryCarScreen: Liste mit Ladestand,<br/>Leistung, Zellen, Temperatur, SOH, Status<br/>Aktion Verbinden/Trennen (gespeicherter Adapter)<br/>Werte alle 2 s solange sichtbar"]
+    AA(["Android Auto<br/>UpMiiGoCarAppService"]) --> AAS["SocCarScreen: großer SOC-Ring, Leistung, Temperatur<br/>Details → BatteryCarScreen: Liste mit Ladestand,<br/>Leistung, Zellen, Temperatur, SOH, Status<br/>Aktion Verbinden/Trennen (gespeicherter Adapter)<br/>Werte alle 2 s solange sichtbar"]
     AAS -. gemeinsamer Zustand .-> SESS[("AppSession")]
     MAIN -. gemeinsamer Zustand .-> SESS
 ```

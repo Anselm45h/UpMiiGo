@@ -45,49 +45,68 @@ internal sealed class UpMiiGoCarSession : Session
     public override Screen OnCreateScreen(Intent? intent)
     {
         AppLanguage.Apply(CarContext!);
-        return new BatteryCarScreen(CarContext!);
+        // Große SOC-Anzeige braucht das Bild im PaneTemplate (Car-API 4); ältere Hosts bekommen die Liste
+        return CarContext!.CarAppApiLevel >= 4 ? new SocCarScreen(CarContext!) : new BatteryCarScreen(CarContext!);
     }
 }
 
 /// <summary>
-/// Akku-Übersicht im Auto: wichtigste Werte als Liste, Aktionen Verbinden/Trennen.
+/// Startbildschirm im Auto: Ladestand groß als Ring mit Prozentzahl (Bild im PaneTemplate),
+/// darunter Leistung und Temperatur. "Details" öffnet die Liste mit allen Werten.
+/// Android Auto zählt eine Pane-Aktualisierung nur dann nicht als neuen Schritt (max. 5 je Aufgabe),
+/// wenn Titel und Zeilentexte gleich bleiben. Deshalb stehen alle Live-Werte und der Zustand im Bild;
+/// der Zeilentext ändert sich nur beim Verbinden, Trennen oder bei einem Verbindungsfehler.
+/// </summary>
+internal sealed class SocCarScreen(CarContext ctx) : LiveCarScreen(ctx)
+{
+    public override ITemplate OnGetTemplate()
+    {
+        var s = AppSession.Snapshot;
+        bool connected = AppSession.Elm is not null;
+
+        double? soc = connected ? CarSoc.Value(s) : null;
+        string sub, info = "";
+        bool warn = false;
+        if (!connected) sub = CarLink.Busy ? T("Verbinde …") : T("nicht verbunden");
+        else if (CarLink.ReadError) { sub = T("Lesefehler"); warn = true; info = CarSoc.InfoLine(s); }
+        else
+        {
+            sub = s.SocAbsolute is double a && s.SocDisplay is not null ? Tf("absolut {0} %", a.ToString("0.0", De)) : "";
+            info = CarSoc.InfoLine(s);
+        }
+        var bmp = CarSocGauge.Render(soc, sub, info, warn, Ctx.IsDarkMode);
+
+        var pane = new Pane.Builder()
+            .SetImage(new CarIcon.Builder(AndroidX.Core.Graphics.Drawable.IconCompat.CreateWithBitmap(bmp)!).Build()!)!
+            // Zeilentext nur bei Verbinden/Trennen/Fehler ändern (siehe oben); Ladezustand-Vorlage vermeiden
+            .AddRow(Row(T("Ladestand wie im Kombiinstrument"),
+                connected ? T("Alle Werte unter „Details“")
+                          : CarLink.Busy ? T("Verbinde …") : (CarLink.Message ?? T("Tippe auf „Verbinden“."))))!;
+
+        var strip = new ActionStrip.Builder()
+            .AddAction(ConnectAction(connected))!
+            .AddAction(new CarAction.Builder()
+                .SetTitle(T("Details"))!
+                .SetOnClickListener(new Click(() => ScreenManager!.Push(new BatteryCarScreen(Ctx))))!
+                .Build()!)!
+            .Build()!;
+
+#pragma warning disable CS0618
+        return new PaneTemplate.Builder(pane.Build()!)
+            .SetTitle(T("UpMiiGo – Ladestand"))!
+            .SetHeaderAction(CarAction.AppIcon!)!
+            .SetActionStrip(strip)!
+            .Build()!;
+#pragma warning restore CS0618
+    }
+}
+
+/// <summary>
+/// Akku-Details im Auto: wichtigste Werte als Liste, Aktion Verbinden/Trennen.
 /// Ist das Auto verbunden, werden die Werte alle 2 s gelesen, solange der Bildschirm sichtbar ist.
 /// </summary>
-internal sealed class BatteryCarScreen : Screen
+internal sealed class BatteryCarScreen(CarContext ctx) : LiveCarScreen(ctx)
 {
-    private static CultureInfo De => MiiBmsReader.Core.Loc.Culture;
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
-
-    private readonly Handler _main = new(Looper.MainLooper!);
-    private CancellationTokenSource? _loop;
-    private bool _busy;
-    private string? _message;
-
-    public BatteryCarScreen(CarContext ctx) : base(ctx)
-    {
-        Lifecycle!.AddObserver(new LifecycleWatcher(OnLifecycle));
-        AppSession.ConnectionChanged += Refresh;
-        AppSession.RecordingStateChanged += Refresh;
-    }
-
-    private void OnLifecycle(Lifecycle.Event e)
-    {
-        if (e == Lifecycle.Event.OnStart) StartLoop();
-        else if (e == Lifecycle.Event.OnStop) StopLoop();
-        else if (e == Lifecycle.Event.OnDestroy)
-        {
-            StopLoop();
-            AppSession.ConnectionChanged -= Refresh;
-            AppSession.RecordingStateChanged -= Refresh;
-        }
-    }
-
-    private CarContext Ctx => CarContext!;
-
-    private void Refresh() => _main.Post(Invalidate);
-
-    // ---------------------------------------------------------------- Vorlage
-
     public override ITemplate OnGetTemplate()
     {
         var s = AppSession.Snapshot;
@@ -96,7 +115,7 @@ internal sealed class BatteryCarScreen : Screen
         var list = new ItemList.Builder();
         if (!connected)
         {
-            list.SetNoItemsMessage(_message ?? T("Nicht verbunden. Tippe auf „Verbinden“."));
+            list.SetNoItemsMessage(CarLink.Message ?? T("Nicht verbunden. Tippe auf „Verbinden“."));
         }
         else
         {
@@ -110,33 +129,25 @@ internal sealed class BatteryCarScreen : Screen
             list.AddItem(Row(T("SOH (Schätzung)"), SohText()));
             var rec = AppSession.IsRecording && AppSession.CurrentRecording is { } m
                 ? Tf("Aufzeichnung läuft · {0} km · {1} Punkte", m.EffectiveDistanceKm.ToString("0.0", De), m.SampleCount)
-                : (_message ?? T("Live-Werte alle 2 s"));
+                : (CarLink.Message ?? T("Live-Werte alle 2 s"));
             list.AddItem(Row(T("Status"), rec));
         }
 
         var strip = new ActionStrip.Builder()
-            .AddAction(new CarAction.Builder()
-                .SetTitle(connected ? T("Trennen") : T("Verbinden"))!
-                .SetOnClickListener(new Click(() => _ = ToggleConnectionAsync()))!
-                .Build()!)!
+            .AddAction(ConnectAction(connected))!
             .Build()!;
 
         // Header-API erst ab Car-API 7; die älteren Methoden laufen auf allen Android-Auto-Versionen
 #pragma warning disable CS0618
         return new ListTemplate.Builder()
             .SetTitle(T("UpMiiGo – Akku"))!
-            .SetHeaderAction(CarAction.AppIcon!)!
+            .SetHeaderAction(ScreenManager!.StackSize > 1 ? CarAction.Back! : CarAction.AppIcon!)!
             .SetActionStrip(strip)!
-            .SetLoading(_busy && !connected)!
-            .Let(b => _busy && !connected ? b : b.SetSingleList(list.Build()!)!)
+            .SetLoading(CarLink.Busy && !connected)!
+            .Let(b => CarLink.Busy && !connected ? b : b.SetSingleList(list.Build()!)!)
             .Build()!;
 #pragma warning restore CS0618
     }
-
-    private static Row Row(string title, string text) =>
-        new Row.Builder().SetTitle(title)!.AddText(text)!.Build()!;
-
-    private static string N(double? v, string f) => v?.ToString(f, De) ?? "–";
 
     private string SohText()
     {
@@ -151,50 +162,149 @@ internal sealed class BatteryCarScreen : Screen
             return "–";
         }
     }
+}
+
+/// <summary>
+/// Gemeinsame Basis der Auto-Bildschirme: neu zeichnen bei neuen Werten, Live-Lesen solange
+/// ein Bildschirm sichtbar ist, Aktion Verbinden/Trennen.
+/// </summary>
+internal abstract class LiveCarScreen : Screen
+{
+    protected static CultureInfo De => MiiBmsReader.Core.Loc.Culture;
+
+    private readonly Handler _main = new(Looper.MainLooper!);
+    private bool _visible;
+
+    protected LiveCarScreen(CarContext ctx) : base(ctx)
+    {
+        Lifecycle!.AddObserver(new LifecycleWatcher(OnLifecycle));
+        AppSession.ConnectionChanged += Refresh;
+        AppSession.RecordingStateChanged += Refresh;
+        CarLink.Changed += Refresh;
+    }
+
+    private void OnLifecycle(Lifecycle.Event e)
+    {
+        if (e == Lifecycle.Event.OnStart && !_visible) { _visible = true; CarLink.Acquire(); }
+        else if (e == Lifecycle.Event.OnStop && _visible) { _visible = false; CarLink.Release(); }
+        else if (e == Lifecycle.Event.OnDestroy)
+        {
+            if (_visible) { _visible = false; CarLink.Release(); }
+            AppSession.ConnectionChanged -= Refresh;
+            AppSession.RecordingStateChanged -= Refresh;
+            CarLink.Changed -= Refresh;
+        }
+    }
+
+    protected CarContext Ctx => CarContext!;
+
+    private void Refresh() => _main.Post(Invalidate);
+
+    protected CarAction ConnectAction(bool connected) => new CarAction.Builder()
+        .SetTitle(connected ? T("Trennen") : T("Verbinden"))!
+        .SetOnClickListener(new Click(() => _ = CarLink.ToggleConnectionAsync(Ctx)))!
+        .Build()!;
+
+    protected static Row Row(string title, string text) =>
+        new Row.Builder().SetTitle(title)!.AddText(text)!.Build()!;
+
+    protected static string N(double? v, string f) => v?.ToString(f, De) ?? "–";
+
+    protected sealed class Click(System.Action onClick) : Java.Lang.Object, IOnClickListener
+    {
+        public void OnClick() => onClick();
+    }
+
+    private sealed class LifecycleWatcher(Action<Lifecycle.Event> onEvent) : Java.Lang.Object, ILifecycleEventObserver
+    {
+        public void OnStateChanged(ILifecycleOwner source, Lifecycle.Event e) => onEvent(e);
+    }
+}
+
+/// <summary>
+/// Verbindung und Live-Lesen im Auto, gemeinsam für alle Auto-Bildschirme. Gelesen wird alle 2 s,
+/// solange mindestens ein Auto-Bildschirm sichtbar ist (Zähler, weil beim Wechsel zwischen
+/// Bildschirmen Start und Stop in beliebiger Reihenfolge kommen können).
+/// </summary>
+internal static class CarLink
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(2);
+    private static readonly object Gate = new();
+    private static int _visible;
+    private static CancellationTokenSource? _loop;
+
+    /// <summary>Neue Werte oder neuer Zustand (aus beliebigem Thread).</summary>
+    public static event System.Action? Changed;
+
+    public static bool Busy { get; private set; }
+    /// <summary>Hinweis für den Nutzer (Verbinden, Fehler); null, wenn alles läuft.</summary>
+    public static string? Message { get; private set; }
+    /// <summary>"Verbunden mit …" nach erfolgreichem Verbinden im Auto.</summary>
+    public static string? ConnectedText { get; private set; }
+    /// <summary>Letzter Lesevorgang ist fehlgeschlagen.</summary>
+    public static bool ReadError { get; private set; }
+
+    private static void Notify() => Changed?.Invoke();
+
+    public static void Acquire()
+    {
+        lock (Gate) _visible++;
+        StartLoop();
+    }
+
+    public static void Release()
+    {
+        bool stop;
+        lock (Gate) { _visible = Math.Max(0, _visible - 1); stop = _visible == 0; }
+        if (stop) StopLoop();
+    }
 
     // ---------------------------------------------------------------- Verbinden
 
-    private async Task ToggleConnectionAsync()
+    public static async Task ToggleConnectionAsync(CarContext ctx)
     {
-        if (_busy) return;
+        if (Busy) return;
         if (AppSession.Elm is { } elm)
         {
             if (AppSession.IsRecording)
             {
                 await AppSession.StopRecordingAsync();
-                RecordingService.Stop(Ctx);
+                RecordingService.Stop(ctx);
             }
             StopLoop();
-            await AppSession.CaptureSohPointAsync(Ctx, T("Trennen"));
+            await AppSession.CaptureSohPointAsync(ctx, T("Trennen"));
             AppSession.SetConnection(null);
             try { await elm.DisposeAsync(); } catch { }
-            _message = T("Getrennt.");
-            Refresh();
+            Message = T("Getrennt.");
+            ConnectedText = null;
+            ReadError = false;
+            Notify();
             return;
         }
 
-        _busy = true;
-        _message = T("Verbinde …");
-        Refresh();
+        Busy = true;
+        Message = T("Verbinde …");
+        Notify();
         try
         {
-            _message = await ConnectAsync();
+            string result = await ConnectAsync(ctx);
+            if (AppSession.Elm is not null) { ConnectedText = result; Message = null; }
+            else Message = result;
         }
         catch (Exception ex)
         {
-            _message = T("Fehler: ") + ex.Message;
+            Message = T("Fehler: ") + ex.Message;
         }
         finally
         {
-            _busy = false;
-            Refresh();
+            Busy = false;
+            Notify();
         }
         if (AppSession.Elm is not null) StartLoop();
     }
 
-    private async Task<string> ConnectAsync()
+    private static async Task<string> ConnectAsync(CarContext ctx)
     {
-        var ctx = Ctx;
         if (OperatingSystem.IsAndroidVersionAtLeast(31)
             && ctx.CheckSelfPermission(Android.Manifest.Permission.BluetoothConnect) != Permission.Granted)
             return T("Bluetooth-Berechtigung fehlt. Bitte die App einmal am Handy öffnen.");
@@ -233,11 +343,15 @@ internal sealed class BatteryCarScreen : Screen
 
     // ---------------------------------------------------------------- Live-Werte
 
-    private void StartLoop()
+    private static void StartLoop()
     {
-        if (_loop is not null || AppSession.Elm is null) return;
-        var cts = new CancellationTokenSource();
-        _loop = cts;
+        CancellationTokenSource cts;
+        lock (Gate)
+        {
+            if (_loop is not null || _visible == 0 || AppSession.Elm is null) return;
+            cts = new CancellationTokenSource();
+            _loop = cts;
+        }
         _ = Task.Run(async () =>
         {
             while (!cts.IsCancellationRequested && AppSession.Reader is { } reader)
@@ -248,35 +362,29 @@ internal sealed class BatteryCarScreen : Screen
                     if (AppSession.IsIMiev && AppSession.Elm is { } ie)
                         await new IMievReader(ie).ReadAsync(AppSession.Snapshot, cells: false, cts.Token);
                     else if (!AppSession.IsRecording) await reader.ReadSummaryAsync(AppSession.Snapshot, cts.Token);
-                    _message = null;
+                    Message = null;
+                    ReadError = false;
                 }
                 catch (System.OperationCanceledException) { break; }
                 catch (Exception ex) when (ex is ObdException or TimeoutException)
                 {
-                    _message = T("Lesefehler: ") + ex.Message;
+                    Message = T("Lesefehler: ") + ex.Message;
+                    ReadError = true;
                 }
-                Refresh();
+                Notify();
                 try { await Task.Delay(Interval, cts.Token); } catch (System.OperationCanceledException) { break; }
             }
+            lock (Gate) if (_loop == cts) _loop = null;
         });
     }
 
-    private void StopLoop()
+    private static void StopLoop()
     {
-        _loop?.Cancel();
-        _loop = null;
-    }
-
-    // ---------------------------------------------------------------- Hilfsklassen
-
-    private sealed class Click(System.Action onClick) : Java.Lang.Object, IOnClickListener
-    {
-        public void OnClick() => onClick();
-    }
-
-    private sealed class LifecycleWatcher(Action<Lifecycle.Event> onEvent) : Java.Lang.Object, ILifecycleEventObserver
-    {
-        public void OnStateChanged(ILifecycleOwner source, Lifecycle.Event e) => onEvent(e);
+        lock (Gate)
+        {
+            _loop?.Cancel();
+            _loop = null;
+        }
     }
 }
 

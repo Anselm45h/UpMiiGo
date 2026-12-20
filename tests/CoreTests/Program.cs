@@ -815,6 +815,24 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     }
 }
 
+// ---- Große SOC-Anzeige in Android Auto
+{
+    Console.WriteLine("\n== SOC-Anzeige im Auto ==");
+    var s = new BmsSnapshot { SocDisplay = 54.5, SocAbsolute = 52.0, PackVoltage = 330, PackCurrent = 30, PackTemp = 18.4 };
+    Check("SOC: Anzeige-Wert bevorzugt", Near(CarSoc.Value(s), 54.5));
+    Check("SOC: ohne Anzeige absolut", Near(CarSoc.Value(new BmsSnapshot { SocAbsolute = 52.0 }), 52.0));
+    Check("SOC: ohne Werte null", CarSoc.Value(new BmsSnapshot()) is null);
+    Check("SOC: auf 0…100 begrenzt", Near(CarSoc.Value(new BmsSnapshot { SocDisplay = 101 }), 100));
+    Check("SOC: große Zahl gerundet", CarSoc.BigText(54.5) == "55" && CarSoc.BigText(null) == "–", CarSoc.BigText(54.5));
+    Check("SOC: Stufen", CarSoc.Level(80) == SocLevel.Ok && CarSoc.Level(30) == SocLevel.Low
+                         && CarSoc.Level(15) == SocLevel.Critical && CarSoc.Level(null) == SocLevel.Unknown);
+    Check("SOC: Ringanteil", Math.Abs(CarSoc.Fraction(25) - 0.25f) < 1e-6 && CarSoc.Fraction(null) == 0f);
+    Check("SOC: Infozeile Fahren", CarSoc.InfoLine(s) == "9,9 kW · 18 °C", CarSoc.InfoLine(s));
+    s.PackCurrent = -20;
+    Check("SOC: Infozeile Laden", CarSoc.InfoLine(s) == "Laden 6,6 kW · 18 °C", CarSoc.InfoLine(s));
+    Check("SOC: Infozeile ohne Werte leer", CarSoc.InfoLine(new BmsSnapshot()) == "");
+}
+
 // ---- Update-Hinweis (download/version.json von upmiigo.de)
 {
     var upd = AppUpdate.Parse("""

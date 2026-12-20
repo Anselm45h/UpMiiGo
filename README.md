@@ -163,9 +163,16 @@ Das Auto muss wach sein (Zündung an / „Ready“ oder laden), sonst kommt `NO 
 ## Android Auto
 
 Die App erscheint in Android Auto als **„UpMiiGo“** (Car App Library, Kategorie *IOT*). Android Auto
-erlaubt nur feste Vorlagen. Deshalb gibt es dort eine Liste mit Ladestand, Leistung, Zellen, Akkutemperatur,
-SOH-Schätzung und Status, dazu oben „Verbinden“/„Trennen“. Ist der Adapter verbunden, werden die Werte
-alle 2 s aktualisiert. Diagramme und Karte gehen im Auto nicht.
+erlaubt nur feste Vorlagen. Startbildschirm ist eine große SOC-Anzeige: ein Ring (grün, ab 30 % gelb, ab 15 % rot)
+mit dem Ladestand wie im Kombiinstrument, darunter Leistung und Akkutemperatur. Oben gibt es „Verbinden“/„Trennen“
+und „Details“. „Details“ öffnet die Liste mit Ladestand, Leistung, Zellen, Akkutemperatur, SOH-Schätzung und Status.
+Ist der Adapter verbunden, werden die Werte alle 2 s aktualisiert. Diagramme und Karte gehen im Auto nicht.
+
+Ein Overlay über der Navigation (z. B. Google Maps) erlaubt Android Auto Drittanbieter-Apps nicht. Man wechselt
+zwischen Navigation und UpMiiGo. Die SOC-Anzeige ist ein Bild im *PaneTemplate*, weil nur so eine große Zahl möglich
+ist. Android Auto erlaubt je Aufgabe nur 5 Vorlagenwechsel; eine Aktualisierung zählt nicht mit, solange Titel und
+Zeilentexte gleich bleiben. Deshalb stehen die Live-Werte im Bild. Ältere Android-Auto-Versionen (Car-API unter 4)
+bekommen direkt die Liste.
 
 Weil die App nicht aus dem Play Store kommt, muss man das in Android Auto einmal freischalten:
 Android-Auto-Einstellungen → ganz unten 10× auf „Version“ tippen → Entwicklermodus →
@@ -195,6 +202,7 @@ src/MiiBmsReader/
     BleObdTransport.cs         Bluetooth-LE-Verbindung (GATT) z. B. Veepeak OBDCheck BLE+
     AdapterConnector.cs        Adapter finden (gespeichert / gekoppelt / BLE-Scan) und verbinden
     CarApp.cs                  Android-Auto-Oberfläche (Car App Library)
+    CarSocGauge.cs             zeichnet die große SOC-Anzeige für Android Auto
     SprintChartView.cs         Diagramm eines Beschleunigungslaufs
     CellBarView.cs             Balkendiagramm der Zellspannungen (Min/Max markiert, antippbar)
     LineChartView.cs           Liniendiagramm für Aufzeichnungen
