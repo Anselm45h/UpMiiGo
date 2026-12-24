@@ -1093,6 +1093,7 @@ public partial class MainActivity : Activity
     {
         _liveCts?.Cancel();
         _sprintCts?.Cancel();
+        _videoCts?.Cancel();
         AppSession.ConnectionChanged -= OnSessionChanged;
         AppSession.Reconnected -= OnReconnected;
         AppSession.RecordingStateChanged -= OnSessionChanged;

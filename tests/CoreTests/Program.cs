@@ -846,6 +846,89 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     Check("Update: Liste statt Objekt", AppUpdate.Parse("[1,2]") is null);
 }
 
+// ---- Video-Export: Zeitraffer, Interpolation, Kartenausschnitt
+{
+    Console.WriteLine("\n== Video ==");
+    var t0 = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+    RecordSample Vs(int sec, double? lat, double? lon, double? soc = null, double? kmh = null, double acc = 5, double? gear = null)
+    {
+        var s = new RecordSample { TimeUtc = t0.AddSeconds(sec) };
+        s[RecordChannels.Lat] = lat; s[RecordChannels.Lon] = lon; s[RecordChannels.GpsAcc] = acc;
+        s[RecordChannels.Soc] = soc; s[RecordChannels.Speed] = kmh; s[RecordChannels.Gear] = gear;
+        return s;
+    }
+
+    Check("Video: 1080p quer/hoch", TripVideoOptions.SizeCandidates((16, 9), 1080)[0] == (1920, 1080)
+                                     && TripVideoOptions.SizeCandidates((9, 16), 1080)[0] == (1080, 1920));
+    Check("Video: 4:5 und 1:1", TripVideoOptions.SizeCandidates((4, 5), 1080)[0] == (1080, 1350)
+                                 && TripVideoOptions.SizeCandidates((1, 1), 720)[0] == (720, 720));
+    var cand = TripVideoOptions.SizeCandidates((16, 9), 1080);
+    Check("Video: Größen gerade, Rückfall auf 720 und 480", cand.All(c => c.W % 2 == 0 && c.H % 2 == 0)
+          && cand.Contains((1280, 720)) && cand.Contains((1920, 1088)) && cand[^1].H == 480, string.Join(" ", cand));
+    Check("Video: keine größere Auflösung als gewählt", TripVideoOptions.SizeCandidates((16, 9), 720).All(c => c.H <= 720));
+    Check("Video: Länge begrenzt", new TripVideoOptions { Seconds = 20 }.FrameCount == 600
+          && new TripVideoOptions { Seconds = 1 }.FrameCount == 150 && new TripVideoOptions { Seconds = 9999 }.FrameCount == 9000);
+
+    var ser = new InterpolatedSeries([0, 10, 500], [1, 3, 9]);
+    Check("Video: interpoliert", Near(ser.At(5), 2) && Near(ser.At(10), 3));
+    Check("Video: Lücke → kein Wert", new InterpolatedSeries([0, 10, 500], [1, 3, 9], 60).At(200) is null);
+    Check("Video: Lücke > 60 s bei 5-s-Intervall", new InterpolatedSeries([0, 5, 10, 15, 200], [1, 1, 1, 1, 1]).At(100) is null);
+    Check("Video: 1-min-Intervall ist keine Lücke", Near(new InterpolatedSeries([0, 60, 120, 180], [0, 6, 12, 18]).At(90), 9));
+    Check("Video: Stufen", Near(new InterpolatedSeries([0, 10], [0, 1], step: true).At(9), 0));
+
+    var trip = new List<RecordSample>
+    {
+        Vs(0, null, null, 81), // noch kein GPS
+        Vs(10, 48.00, 11.00, 80, 0, gear: 0), Vs(15, 48.001, 11.00, 80, 50, gear: 1),
+        Vs(20, 48.50, 11.90, 79, 50, acc: 400), // ungenau → nicht im Track
+        Vs(25, 48.002, 11.002, 78, 100, gear: 1),
+        Vs(24, 10, 10, 1), // Uhr zurückgestellt → ignoriert
+        Vs(30, 48.002, 11.004, 77, 0, gear: 1),
+    };
+    var speedOpt = TrackColoring.All[0];
+    var tl = TripTimeline.Create(trip, speedOpt, ["soc", "speed", "distance", "elapsed", "clock", "gear"])!;
+    Check("Video: nur brauchbare GPS-Punkte", tl.Points.Count == 4 && Near(tl.DurationSeconds, 20));
+    Check("Video: SoC interpoliert", tl.ValueAt("soc", 17.5) is ("SoC", "77,5 %"), tl.ValueAt("soc", 17.5)?.Value ?? "null");
+    Check("Video: Tempo interpoliert", tl.ValueAt("speed", 2.5)?.Value == "25 km/h", tl.ValueAt("speed", 2.5)?.Value ?? "null");
+    Check("Video: Fahrzeit", tl.ValueAt("elapsed", 20)?.Value == "0:00:20");
+    Check("Video: Strecke steigt", tl.ValueAt("distance", 0)?.Value == "0,0 km" && tl.ValueAt("distance", 20)?.Value == "0,4 km", tl.ValueAt("distance", 20)?.Value ?? "null");
+    Check("Video: unbekannter Wert → null", tl.ValueAt("gibtsnicht", 0) is null);
+    Check("Video: Werte ohne Daten → Strich", TripTimeline.Create(trip, speedOpt, ["pack_v"])!.ValueAt("pack_v", 5)?.Value == "–");
+    int frames = 600, hold = TripTimeline.HoldFrames(frames);
+    Check("Video: Anfang und Ende", Near(tl.TimeAt(0, frames), 0) && Near(tl.TimeAt(frames - hold - 1, frames), 20)
+                                    && Near(tl.TimeAt(frames - 1, frames), 20) && hold == 45);
+    Check("Video: Zeit läuft vorwärts", Enumerable.Range(1, frames - 1).All(i => tl.TimeAt(i, frames) >= tl.TimeAt(i - 1, frames)));
+    var endPos = tl.PositionAt(tl.TimeAt(frames - 1, frames));
+    Check("Video: Trail endet am Ziel", Near(endPos.X, tl.Points[^1].X, 1e-12) && Near(endPos.Y, tl.Points[^1].Y, 1e-12));
+    Check("Video: ohne GPS nicht möglich", TripTimeline.Create([Vs(0, null, null, 80), Vs(5, 48, 11)], speedOpt, []) is null);
+    var avail = TripVideoValues.Available(trip);
+    Check("Video: Auswahl beginnt mit SoC, Schlüssel eindeutig", avail[0].Key == "soc" && avail.Select(a => a.Key).Distinct().Count() == avail.Count);
+
+    var (wx, wy) = VideoMap.World(0, 0);
+    Check("Video: Mercator Mitte", Near(wx, 0.5) && Near(wy, 0.5));
+    foreach (var (vw, vh) in new[] { (1920, 1080), (1080, 1920), (1080, 1080) })
+    {
+        var m = VideoMap.Fit(tl.Points, vw, vh, 60);
+        Check($"Video: Track im Bild {vw}x{vh}", tl.Points.Select(p => m.ToPixel(p.X, p.Y))
+              .All(p => p.X > 59 && p.X < vw - 59 && p.Y > 59 && p.Y < vh - 59));
+        var tiles = m.Tiles();
+        Check($"Video: Kacheln decken {vw}x{vh}", tiles.Min(k => k.Left) <= 0 && tiles.Min(k => k.Top) <= 0
+              && tiles.Max(k => k.Left + k.Size) >= vw && tiles.Max(k => k.Top + k.Size) >= vh
+              && tiles.Count <= 60 && tiles.All(k => k.Size is >= 320 and < 640), $"{tiles.Count} Kacheln, z{tiles[0].Z}");
+        foreach (var corner in Enum.GetValues<VideoCorner>())
+        {
+            var mp = VideoMap.Fit(tl.Points, vw, vh, 60, 400, 300, corner);
+            bool l = corner is VideoCorner.TopLeft or VideoCorner.BottomLeft, t = corner is VideoCorner.TopLeft or VideoCorner.TopRight;
+            var px = tl.Points.Select(p => mp.ToPixel(p.X, p.Y)).ToList();
+            Check($"Video: Einblendung verdeckt nichts {vw}x{vh} {corner}", px.All(p =>
+                p.X >= 0 && p.X <= vw && p.Y >= 0 && p.Y <= vh
+                && !((l ? p.X < 400 : p.X > vw - 400) && (t ? p.Y < 300 : p.Y > vh - 300))));
+        }
+    }
+    var still = VideoMap.Fit([(0.5, 0.4), (0.5, 0.4)], 1080, 1920, 60);
+    Check("Video: Stillstand → endlicher Maßstab", double.IsFinite(still.Scale) && still.Tiles().Count is > 0 and <= 60);
+}
+
 Console.WriteLine(failed == 0 ? "\nAlle Tests bestanden." : $"\n{failed} Test(s) fehlgeschlagen.");
 return failed == 0 ? 0 : 1;
 

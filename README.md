@@ -34,6 +34,10 @@ Adressen und Umrechnungen stammen aus dem OVMS-Projekt
 - Karte als PNG teilen oder speichern („Bild teilen“ / „Bild speichern“), wahlweise mit Fahrtdaten
   (Name, Datum, Strecke, Dauer, Verbrauch, SoC, Start/Ziel) und Farblegende als Overlay.
   Die OSM-Quellenangabe ist immer im Bild.
+- Fahrt als Video (MP4, „Video erstellen“ unter der Karte): fester Kartenausschnitt mit wachsendem Trail in der
+  gewählten Färbung. Einstellbar: Länge (5–300 s), Seitenverhältnis (16:9, 9:16, 1:1, 4:5, 4:3), Auflösung, bis zu
+  6 Werte (SoC, Geschwindigkeit, Strecke, Uhrzeit …) und ihre Ecke. Zwischen den Messpunkten wird interpoliert.
+  Braucht Internet für die Kartenkacheln; unterstützt das Gerät die Auflösung nicht, wird eine kleinere benutzt.
 - Export als CSV (Semikolon, Dezimalkomma – passt für deutsches Excel) über Teilen oder „Speichern unter“.
 - Gespeichert wird im App-Ordner: `recordings/<Startzeit>/meta.json` + `data.csv`.
 
@@ -190,6 +194,7 @@ src/MiiBmsReader/
     Soh.cs                 SOH-Datenpunkte, Berechnung, Speicher, Sampler
     Sprint.cs              Beschleunigungstest: Messschleife, Starterkennung, Auswertung, Speicher
     SohShare.cs            anonymer SOH-Vergleich: Rundung, Plausibilität, JSON
+    TripVideo.cs           Fahrt-Video: Einstellungen, Zeitraffer, Interpolation, Kartenausschnitt
   Platform/
     BluetoothSppTransport.cs   RFCOMM-Verbindung zum OBDLink LX
     BleObdTransport.cs         Bluetooth-LE-Verbindung (GATT) z. B. Veepeak OBDCheck BLE+
@@ -199,6 +204,9 @@ src/MiiBmsReader/
     CellBarView.cs             Balkendiagramm der Zellspannungen (Min/Max markiert, antippbar)
     LineChartView.cs           Liniendiagramm für Aufzeichnungen
     TrackMapView.cs            Karte mit farbigem Track (Mapsui / OpenStreetMap)
+    TripVideoExporter.cs       Fahrt-Video: Ablauf und Kartenkacheln
+    TripVideoRenderer.cs       Fahrt-Video: Einzelbilder (SkiaSharp)
+    TripVideoEncoder.cs        Fahrt-Video: H.264/MP4 (MediaCodec, OpenGL ES)
     RecordingService.cs        Vordergrund-Dienst für die Aufzeichnung
     SohJobService.cs           SOH-Hintergrundprüfung: minütlicher Dienst, 15-min-Job, Neustart-Empfänger
     AndroidLocationSource.cs   GPS

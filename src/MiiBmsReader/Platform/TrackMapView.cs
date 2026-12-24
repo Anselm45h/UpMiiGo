@@ -20,6 +20,9 @@ namespace MiiBmsReader.Platform;
 /// </summary>
 public class TrackMapView : FrameLayout
 {
+    /// <summary>Kennung gegenüber dem OSM-Kachelserver (Pflicht laut Kachelrichtlinie).</summary>
+    public const string TileUserAgent = "UpMiiGo/1.0 (private Android app)";
+
     private readonly MapControl _mapControl;
     private MRect? _extent;
 
@@ -33,7 +36,7 @@ public class TrackMapView : FrameLayout
         Mapsui.Widgets.InfoWidgets.LoggingWidget.ShowLoggingInMap = Mapsui.Widgets.ActiveMode.No;
         var map = new Mapsui.Map();
         HideDebugWidgets(map);
-        map.Layers.Add(OpenStreetMap.CreateTileLayer("UpMiiGo/1.0 (private Android app)"));
+        map.Layers.Add(OpenStreetMap.CreateTileLayer(TileUserAgent));
         _mapControl.Map = map;
     }
 
