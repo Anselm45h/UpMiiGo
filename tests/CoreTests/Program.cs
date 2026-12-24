@@ -815,6 +815,37 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     }
 }
 
+// ---- Update-Hinweis (download/version.json von upmiigo.de)
+{
+    var upd = AppUpdate.Parse("""
+        { "versionCode": 997444, "versionName": "1.3",
+          "apk": "https://upmiigo.de/download/upmiigo-1.3.apk", "sha256": "e7fa3dbb",
+          "size": 31959900, "minSdk": 26, "published": "2026-11-24",
+          "page": "https://upmiigo.de/#bezug", "pageEn": "https://upmiigo.de/en/#get" }
+        """);
+    Check("Update: gelesen", upd is { VersionCode: 997444, VersionName: "1.3", Size: 31959900, MinSdk: 26, Sha256: "e7fa3dbb" });
+    Check("Update: Datum", upd?.Published == new DateTime(2026, 11, 24));
+    Check("Update: Download-Seite de", upd?.DownloadUrl(german: true) == "https://upmiigo.de/#bezug");
+    Check("Update: Download-Seite en", upd?.DownloadUrl(german: false) == "https://upmiigo.de/en/#get");
+    Check("Update: neuer → Hinweis", AppUpdate.IsNewer(upd, 997000, 34));
+    Check("Update: gleich → nichts", !AppUpdate.IsNewer(upd, 997444, 34));
+    Check("Update: älter → nichts", !AppUpdate.IsNewer(upd, 998000, 34));
+    Check("Update: Android zu alt → nichts", !AppUpdate.IsNewer(upd, 997000, 25));
+    Check("Update: null → nichts", !AppUpdate.IsNewer(null, 1, 34));
+    Check("Update: Popup beim ersten Mal", AppUpdate.ShouldPopup(upd, 997000, 34, 0));
+    Check("Update: Popup nur einmal je Version", !AppUpdate.ShouldPopup(upd, 997000, 34, 997444));
+    Check("Update: Popup wieder bei noch neuerer Version", AppUpdate.ShouldPopup(upd, 997000, 34, 996000));
+    var minimal = AppUpdate.Parse("""{"versionCode":"42","apk":"https://x.de/a.apk"}""");
+    Check("Update: minimal (Code als Text, ohne Name/Seiten)", minimal is { VersionCode: 42, VersionName: "42", MinSdk: 0, Page: null, Size: null, Published: null });
+    Check("Update: ohne Seite → APK direkt", minimal?.DownloadUrl(true) == "https://x.de/a.apk");
+    Check("Update: nur page → auch für en", AppUpdate.Parse("""{"versionCode":1,"apk":"https://x.de/a.apk","page":"https://x.de/"}""")?.DownloadUrl(false) == "https://x.de/");
+    Check("Update: http-Seite ignoriert", AppUpdate.Parse("""{"versionCode":1,"apk":"https://x.de/a.apk","page":"http://x.de/"}""")?.Page is null);
+    Check("Update: http-APK abgelehnt", AppUpdate.Parse("""{"versionCode":42,"apk":"http://x.de/a.apk"}""") is null);
+    Check("Update: ohne versionCode abgelehnt", AppUpdate.Parse("""{"apk":"https://x.de/a.apk"}""") is null);
+    Check("Update: kaputtes JSON", AppUpdate.Parse("<html>") is null);
+    Check("Update: Liste statt Objekt", AppUpdate.Parse("[1,2]") is null);
+}
+
 // ---- „Neue Funktionen“ nach einem Update
 {
     Console.WriteLine("\n== Neue Funktionen ==");
@@ -851,37 +882,6 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
           (appVersion <= WhatsNew.ParseVersion(WhatsNew.LastVersionWithout) ||
            WhatsNew.Releases.Any(r => WhatsNew.ParseVersion(r.Version) is { } v && (v.Major, v.Minor) == (appVersion.Major, appVersion.Minor))),
           $"{appVersion} fehlt in Core/WhatsNew.cs");
-}
-
-// ---- Update-Hinweis (download/version.json von upmiigo.de)
-{
-    var upd = AppUpdate.Parse("""
-        { "versionCode": 997444, "versionName": "1.3",
-          "apk": "https://upmiigo.de/download/upmiigo-1.3.apk", "sha256": "e7fa3dbb",
-          "size": 31959900, "minSdk": 26, "published": "2026-11-24",
-          "page": "https://upmiigo.de/#bezug", "pageEn": "https://upmiigo.de/en/#get" }
-        """);
-    Check("Update: gelesen", upd is { VersionCode: 997444, VersionName: "1.3", Size: 31959900, MinSdk: 26, Sha256: "e7fa3dbb" });
-    Check("Update: Datum", upd?.Published == new DateTime(2026, 11, 24));
-    Check("Update: Download-Seite de", upd?.DownloadUrl(german: true) == "https://upmiigo.de/#bezug");
-    Check("Update: Download-Seite en", upd?.DownloadUrl(german: false) == "https://upmiigo.de/en/#get");
-    Check("Update: neuer → Hinweis", AppUpdate.IsNewer(upd, 997000, 34));
-    Check("Update: gleich → nichts", !AppUpdate.IsNewer(upd, 997444, 34));
-    Check("Update: älter → nichts", !AppUpdate.IsNewer(upd, 998000, 34));
-    Check("Update: Android zu alt → nichts", !AppUpdate.IsNewer(upd, 997000, 25));
-    Check("Update: null → nichts", !AppUpdate.IsNewer(null, 1, 34));
-    Check("Update: Popup beim ersten Mal", AppUpdate.ShouldPopup(upd, 997000, 34, 0));
-    Check("Update: Popup nur einmal je Version", !AppUpdate.ShouldPopup(upd, 997000, 34, 997444));
-    Check("Update: Popup wieder bei noch neuerer Version", AppUpdate.ShouldPopup(upd, 997000, 34, 996000));
-    var minimal = AppUpdate.Parse("""{"versionCode":"42","apk":"https://x.de/a.apk"}""");
-    Check("Update: minimal (Code als Text, ohne Name/Seiten)", minimal is { VersionCode: 42, VersionName: "42", MinSdk: 0, Page: null, Size: null, Published: null });
-    Check("Update: ohne Seite → APK direkt", minimal?.DownloadUrl(true) == "https://x.de/a.apk");
-    Check("Update: nur page → auch für en", AppUpdate.Parse("""{"versionCode":1,"apk":"https://x.de/a.apk","page":"https://x.de/"}""")?.DownloadUrl(false) == "https://x.de/");
-    Check("Update: http-Seite ignoriert", AppUpdate.Parse("""{"versionCode":1,"apk":"https://x.de/a.apk","page":"http://x.de/"}""")?.Page is null);
-    Check("Update: http-APK abgelehnt", AppUpdate.Parse("""{"versionCode":42,"apk":"http://x.de/a.apk"}""") is null);
-    Check("Update: ohne versionCode abgelehnt", AppUpdate.Parse("""{"apk":"https://x.de/a.apk"}""") is null);
-    Check("Update: kaputtes JSON", AppUpdate.Parse("<html>") is null);
-    Check("Update: Liste statt Objekt", AppUpdate.Parse("[1,2]") is null);
 }
 
 Console.WriteLine(failed == 0 ? "\nAlle Tests bestanden." : $"\n{failed} Test(s) fehlgeschlagen.");
