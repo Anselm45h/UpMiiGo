@@ -34,7 +34,7 @@ public class SohScatterView : View
     public static readonly Color UnknownYearColor = Color.Rgb(0xB0, 0xB8, 0xC2);
 
     private readonly float _d;
-    private readonly Paint _grid, _axisY, _axisX, _info, _infoBg, _dot, _ownDot, _ownRing, _ownLabel, _trendLine;
+    private readonly Paint _grid, _axisY, _axisX, _info, _infoBg, _dot, _ownDot, _ownRing, _ownLabel, _ownLabelHalo, _trendLine;
 
     public SohScatterView(Context ctx) : base(ctx)
     {
@@ -50,6 +50,12 @@ public class SohScatterView : View
         _ownRing.SetStyle(Paint.Style.Stroke);
         _ownLabel = Text(12, UiTheme.MinMark, Paint.Align.Left!);
         _ownLabel.FakeBoldText = true;
+        // Heller Rand, damit „Du“ auch auf der Trendlinie lesbar bleibt
+        _ownLabelHalo = Text(12, UiTheme.Surface, Paint.Align.Left!);
+        _ownLabelHalo.FakeBoldText = true;
+        _ownLabelHalo.StrokeWidth = 4 * _d;
+        _ownLabelHalo.StrokeJoin = Paint.Join.Round;
+        _ownLabelHalo.SetStyle(Paint.Style.Stroke);
         _trendLine = new Paint { Color = UiTheme.TextPrimary, StrokeWidth = 2 * _d, AntiAlias = true, StrokeCap = Paint.Cap.Round };
         _trendLine.SetStyle(Paint.Style.Stroke);
         _trendLine.SetPathEffect(new DashPathEffect([8 * _d, 5 * _d], 0));
@@ -212,7 +218,10 @@ public class SohScatterView : View
             canvas.DrawCircle(x, y, 7 * _d, _ownRing);
             bool right = x < r.Right - 40 * _d;
             _ownLabel.TextAlign = right ? Paint.Align.Left! : Paint.Align.Right!;
-            canvas.DrawText(T("Du"), right ? x + 10 * _d : x - 10 * _d, y - 8 * _d, _ownLabel);
+            _ownLabelHalo.TextAlign = _ownLabel.TextAlign;
+            float labelX = right ? x + 10 * _d : x - 10 * _d, labelY = y - 8 * _d;
+            canvas.DrawText(T("Du"), labelX, labelY, _ownLabelHalo);
+            canvas.DrawText(T("Du"), labelX, labelY, _ownLabel);
         }
 
         if (_picked is { } pk)
