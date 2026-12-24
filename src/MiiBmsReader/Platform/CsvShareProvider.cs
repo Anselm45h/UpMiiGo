@@ -6,7 +6,7 @@ using Android.Provider;
 namespace MiiBmsReader.Platform;
 
 /// <summary>
-/// Minimaler ContentProvider, damit exportierte CSV-Dateien und Kartenbilder über das Android-Teilen-Menü
+/// Minimaler ContentProvider, damit exportierte CSV-Dateien, Kartenbilder und Videos über das Android-Teilen-Menü
 /// an andere Apps (Mail, Drive …) gegeben werden können – ohne AndroidX-Abhängigkeit.
 /// Gibt nur Dateien aus dem Cache-Ordner "export" heraus, und nur lesend.
 /// </summary>
@@ -31,7 +31,12 @@ public class CsvShareProvider : ContentProvider
     public override bool OnCreate() => true;
 
     public override string? GetType(Android.Net.Uri uri) =>
-        (uri.LastPathSegment ?? "").EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "text/csv";
+        System.IO.Path.GetExtension(uri.LastPathSegment ?? "").ToLowerInvariant() switch
+        {
+            ".png" => "image/png",
+            ".mp4" => "video/mp4",
+            _ => "text/csv",
+        };
 
     public override ParcelFileDescriptor? OpenFile(Android.Net.Uri uri, string mode)
     {

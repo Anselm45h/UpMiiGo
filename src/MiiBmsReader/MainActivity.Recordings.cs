@@ -729,6 +729,11 @@ public partial class MainActivity
             OnSaveImageResult(resultCode, data);
             return;
         }
+        if (requestCode == SaveVideoRequestCode)
+        {
+            OnSaveVideoResult(resultCode, data);
+            return;
+        }
         if (requestCode != SaveCsvRequestCode || resultCode != Result.Ok || data?.Data is not { } uri || _pendingSaveCsv is null)
             return;
         try
