@@ -118,6 +118,12 @@ Adressen und Umrechnungen stammen aus dem OVMS-Projekt
 Reiter „Einstellungen“: Bildschirm anlassen, CSV-Format, Versionshinweise (App, Android, .NET, Mapsui, SkiaSharp, OSM-Lizenz).
 Der Text unter „Über diese App“ steht in **`src/MiiBmsReader/Assets/info.txt`** und kann frei geändert werden.
 
+## Neue Funktionen nach einem Update
+
+Nach einem Update zeigt die App einmal, was neu ist (auch für übersprungene Versionen, nicht bei Neuinstallation).
+Nachlesen geht unter Einstellungen → „Über diese App“ → „Neue Funktionen“. Die Texte stehen in **`Core/WhatsNew.cs`**,
+die Übersetzung in `Assets/i18n/en.json`. Funktionen, die es in der Play-Version nicht gibt, bekommen `InPlay: false`.
+
 ## Sprachen
 
 Die App gibt es auf Deutsch und Englisch. Standard ist die Sprache des Handys (Deutsch, sonst Englisch).

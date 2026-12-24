@@ -29,8 +29,11 @@ public partial class MainActivity
             {
                 if (IsFinishing || IsDestroyed) return;
                 if (SohShareClient.ShouldAsk(this)) return; // Popup kommt beim nächsten Start
-                UpdateChecker.MarkAnnounced(this, info.VersionCode);
-                ShowUpdatePopup(info);
+                AfterWhatsNew(() =>
+                {
+                    UpdateChecker.MarkAnnounced(this, info.VersionCode);
+                    ShowUpdatePopup(info);
+                });
             });
         }
         catch (Exception) { /* Update-Hinweis ist nie wichtig genug für einen Absturz */ }

@@ -90,11 +90,12 @@ public partial class MainActivity : Activity
         AppSession.RecordingFinished += OnRecordingFinished;
         if (_elm is not null) SetStatus(Tf("Verbunden · {0}", _elm.AdapterInfo));
         _scroll.PostDelayed(MaybeAskShare, 800); // anonymer SOH-Vergleich: einmalige Frage
+        _scroll.PostDelayed(MaybeShowWhatsNew, 1000); // nach einem Update: neue Funktionen
 #if !PLAYSTORE // Play-Version bekommt Updates nur über Google Play
         _scroll.PostDelayed(MaybeCheckUpdate, 2500); // neue App-Version auf upmiigo.de? (bei jedem Start)
 #endif
         if (AppSession.AutoMode && !_autoConnectSuppressed) AppSession.StartAutoConnect();
-        if (AnyBackgroundOption) _scroll.PostDelayed(EnsureBackgroundAllowed, 1500); // höchstens einmal pro App-Start
+        if (AnyBackgroundOption) _scroll.PostDelayed(() => AfterWhatsNew(EnsureBackgroundAllowed), 1500); // höchstens einmal pro App-Start
     }
 
     /// <summary>
