@@ -22,7 +22,7 @@ public partial class MainActivity
     private Switch? _shareSwitch;
     private Button? _shareDelete;
     private TextView? _shareInfo;
-    private TextView _yearLegend = null!;
+    private TextView _yearLegend = null!, _trendInfo = null!;
     private EditText? _regYearInput;
     private TextView? _yearInfo;
     private Switch? _shareYearSwitch;
@@ -48,6 +48,8 @@ public partial class MainActivity
         card.AddView(legend);
         _yearLegend = YearLegend();
         card.AddView(_yearLegend);
+        _trendInfo = TrendInfo();
+        card.AddView(_trendInfo);
         card.AddView(SettingSwitch(T("Nach Fahrzeugjahr einfärben"),
             T("Farbe = Jahr der Erstzulassung oder Modelljahr, grau = unbekannt."),
             CompareColorByYear, on =>
@@ -56,6 +58,16 @@ public partial class MainActivity
                 _scatter.ColorByYear = on;
                 _yearLegend.Visibility = on ? ViewStates.Visible : ViewStates.Gone;
             }), TopMargin(6));
+        card.AddView(SettingSwitch(T("Trendlinie anzeigen"),
+            T("Lineare Regression über alle angezeigten Fahrzeuge, inklusive deinem."),
+            CompareShowTrend, on =>
+            {
+                CompareShowTrend = on;
+                _scatter.ShowTrend = on;
+                RenderTrendInfo(_trendInfo, _scatter);
+            }), TopMargin(6));
+        _scatter.ShowTrend = CompareShowTrend;
+        RenderTrendInfo(_trendInfo, _scatter);
         _scatter.ColorByYear = CompareColorByYear;
         _yearLegend.Visibility = CompareColorByYear ? ViewStates.Visible : ViewStates.Gone;
         _compareStatus = UiTheme.Text(this, 12, UiTheme.TextSecondary);
@@ -104,10 +116,13 @@ public partial class MainActivity
         own.SetPadding(0, Dp(8), 0, Dp(4));
         root.AddView(own);
 
-        var big = new SohScatterView(this) { ColorByYear = _scatter.ColorByYear };
+        var big = new SohScatterView(this) { ColorByYear = _scatter.ColorByYear, ShowTrend = _scatter.ShowTrend };
         big.SetData(_scatter.Others, _scatter.Own, _scatter.EmptyText);
         root.AddView(big, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MatchParent, 0, 1));
         if (big.ColorByYear) root.AddView(YearLegend());
+        var trend = TrendInfo();
+        RenderTrendInfo(trend, big);
+        root.AddView(trend);
 
         var legend = UiTheme.Text(this, 12, UiTheme.TextSecondary);
         legend.Text = T("X: Kilometerstand (Tausend km) · Y: geschätzter SOH · orange = dein Auto · Punkt antippen für Werte");
@@ -159,6 +174,7 @@ public partial class MainActivity
         _compareStatus.Text = string.Join("\n", lines);
 
         _scatter.SetData([], own, optedIn ? T("Lade Vergleichsdaten …") : T("Noch keine eigene SOH-Schätzung."));
+        RenderTrendInfo(_trendInfo, _scatter);
         if (!optedIn || !reload) return;
 
         int seq = ++_compareLoadSeq;
@@ -177,6 +193,7 @@ public partial class MainActivity
                     if (i >= 0) others.RemoveAt(i);
                 }
                 _scatter.SetData(others, own, error ?? T("Noch keine Vergleichsdaten."));
+                RenderTrendInfo(_trendInfo, _scatter);
                 if (error is not null) _compareStatus.Text += "\n" + error;
                 else if (others.Count > 0) _compareStatus.Text += Tf("\n{0} weitere Fahrzeuge im Vergleich.", others.Count);
             });
@@ -317,6 +334,29 @@ public partial class MainActivity
     {
         get => GetSharedPreferences("upmiigo", Android.Content.FileCreationMode.Private)!.GetBoolean("compareColorByYear", false);
         set => GetSharedPreferences("upmiigo", Android.Content.FileCreationMode.Private)!.Edit()!.PutBoolean("compareColorByYear", value)!.Apply();
+    }
+
+    private bool CompareShowTrend
+    {
+        get => GetSharedPreferences("upmiigo", Android.Content.FileCreationMode.Private)!.GetBoolean("compareShowTrend", false);
+        set => GetSharedPreferences("upmiigo", Android.Content.FileCreationMode.Private)!.Edit()!.PutBoolean("compareShowTrend", value)!.Apply();
+    }
+
+    private TextView TrendInfo()
+    {
+        var tv = UiTheme.Text(this, 12, UiTheme.TextSecondary);
+        tv.Gravity = GravityFlags.Center;
+        tv.SetPadding(0, Dp(4), 0, 0);
+        return tv;
+    }
+
+    /// <summary>Steigung und Bestimmtheitsmaß unter dem Diagramm, nur bei eingeschalteter Trendlinie.</summary>
+    private static void RenderTrendInfo(TextView tv, SohScatterView chart)
+    {
+        tv.Visibility = chart.ShowTrend ? ViewStates.Visible : ViewStates.Gone;
+        tv.Text = chart.Trend is { } t
+            ? Tf("Trend: {0} %p je 10.000 km (R² = {1})", t.SlopePer10000Km.ToString("+0.0;−0.0;0.0", De), t.R2.ToString("0.00", De))
+            : Tf("Trend erst ab {0} Fahrzeugen und {1} Tkm km-Stand-Spanne", SohTrend.MinPoints, SohTrend.MinKmSpan / 1000);
     }
 
     /// <summary>Legende der Jahresfarben als eine Zeile mit farbigen Punkten.</summary>

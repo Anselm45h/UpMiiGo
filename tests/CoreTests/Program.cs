@@ -706,6 +706,20 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     var parsed = SohShare.ParsePoints("{\"points\":[[41000,93.5],[12000,99],[5000,20],[1]],\"count\":4}");
     Check("Teilen: Punkte gelesen, Unsinn verworfen", parsed.Count == 2 && parsed[0] == new SohComparePoint(41000, 93.5), parsed.Count.ToString());
 
+    // Trendlinie: 100 % bei 0 km, −1,5 %p je 10.000 km
+    var line = Enumerable.Range(1, 6).Select(i => new SohComparePoint(i * 10_000, 100 - 1.5 * i)).ToList();
+    var trend = SohTrend.Compute(line);
+    Check("Trend: exakte Gerade", trend is { KmMin: 10_000, KmMax: 60_000, Count: 6 } && Near(trend.SlopePer10000Km, -1.5, 1e-6)
+          && Near(trend.SohAtZeroKm, 100, 1e-6) && Near(trend.R2, 1, 1e-6) && Near(trend.SohAt(40_000), 94, 1e-6), trend?.ToString() ?? "null");
+    // Von Hand: x = 0…4 (je 10.000 km), y = 100, 97, 99, 95, 94 → Steigung −1,4, Achsenabschnitt 99,8, R² = 19,6/26
+    double[] ys = [100, 97, 99, 95, 94];
+    var noisy = SohTrend.Compute(ys.Select((y, i) => new SohComparePoint(i * 10_000, y)));
+    Check("Trend: mit Streuung", noisy is not null && Near(noisy.SlopePer10000Km, -1.4, 1e-6) && Near(noisy.SohAtZeroKm, 99.8, 1e-6)
+          && Near(noisy.R2, 19.6 / 26, 1e-6), noisy?.ToString() ?? "null");
+    Check("Trend: konstanter SOH", SohTrend.Compute(line.Select(p => p with { Soh = 95 })) is { R2: 1 } flat && Near(flat.SlopePer10000Km, 0, 1e-9));
+    Check("Trend: zu wenige Punkte", SohTrend.Compute(line.Take(4)) is null && SohTrend.Compute([]) is null);
+    Check("Trend: zu kleine km-Spanne", SohTrend.Compute(line.Select(p => p with { Km = 40_000 + p.Km / 10 })) is null);
+
     Check("Adapter: OBDLink LX", AdapterModels.Normalize("OBDLink LX") == "obdlink-lx");
     Check("Adapter: OBDLink MX+", AdapterModels.Normalize("OBDLink MX+") == "obdlink-mx");
     Check("Adapter: Veepeak", AdapterModels.Normalize("VEEPEAK") == "veepeak");
