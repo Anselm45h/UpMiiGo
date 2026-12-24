@@ -815,6 +815,44 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     }
 }
 
+// ---- „Neue Funktionen“ nach einem Update
+{
+    Console.WriteLine("\n== Neue Funktionen ==");
+    WhatsNewItem both = new("a", "Überall", "x"), apkOnly = new("b", "Nur APK", "y", InPlay: false);
+    WhatsNewRelease[] rel = [new("1.7.0", [both]), new("1.10.0", [both, apkOnly]), new("1.8.0", [apkOnly])];
+    string Show(string? seen, string? installed, bool fresh = false, bool play = false) =>
+        string.Join(",", WhatsNew.Pending(rel, seen, installed, fresh, play).Select(r => r.Version));
+
+    Check("Neu: Update von Version ohne Meldung", Show(null, "1.7.0") == "1.7.0", Show(null, "1.7.0"));
+    Check("Neu: Neuinstallation → nichts", Show(null, "1.10.0", fresh: true) == "");
+    Check("Neu: gemerkte Version zählt auch nach Wiederherstellung", Show("1.7.0", "1.8.0", fresh: true) == "1.8.0");
+    Check("Neu: schon gesehen → nichts", Show("1.7.0", "1.7.0") == "");
+    Check("Neu: übersprungene Versionen, neueste zuerst (1.10 > 1.8)", Show("1.7.0", "1.10.0") == "1.10.0,1.8.0", Show("1.7.0", "1.10.0"));
+    Check("Neu: künftige Version bleibt verborgen", Show(null, "1.6.0") == "");
+    Check("Neu: Patch ohne Eintrag → nichts", Show("1.7.0", "1.7.1") == "");
+    Check("Neu: 1.6.0 direkt auf 1.7.1 zeigt 1.7.0", Show(null, "1.7.1") == "1.7.0");
+    Check("Neu: älter installiert → nichts", Show("1.10.0", "1.7.0") == "");
+    Check("Neu: Debug-Version mit Zeitstempel", Show("1.6.0 (2026-12-01 10:00)", "1.7.0 (2026-12-24 11:00)") == "1.7.0");
+    Check("Neu: unlesbare Version → nichts", Show(null, "?") == "" && Show(null, null) == "");
+    Check("Neu: Play ohne APK-Funktionen", Show("1.7.0", "1.10.0", play: true) == "1.10.0" &&
+          WhatsNew.UpTo(rel, "1.10.0", play: true)[0].Items is [{ Title: "Überall" }]);
+
+    // Echte Einträge: Versionen gültig, alles übersetzt, aktuelle Version beschrieben
+    static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => Path.GetDirectoryName(path) ?? "";
+    var app = Path.Combine(Here(), "..", "..", "src", "MiiBmsReader");
+    var en = Loc.Parse(File.ReadAllText(Path.Combine(app, "Assets", "i18n", "en.json")));
+    var missing = WhatsNew.Releases.SelectMany(r => r.Items).SelectMany(i => new[] { i.Title, i.Text })
+                          .Where(t => !en.ContainsKey(t)).ToList();
+    Check("Neu: alle Texte übersetzt", missing.Count == 0, string.Join(" | ", missing));
+    Check("Neu: Versionen lesbar", WhatsNew.Releases.All(r => WhatsNew.ParseVersion(r.Version) is not null && r.Items.Count > 0));
+    var appVersion = WhatsNew.ParseVersion(System.Text.RegularExpressions.Regex.Match(
+        File.ReadAllText(Path.Combine(app, "MiiBmsReader.csproj")), "<AppVersion>(.+?)</AppVersion>").Groups[1].Value);
+    Check("Neu: Eintrag für AppVersion vorhanden", appVersion is not null &&
+          (appVersion <= WhatsNew.ParseVersion(WhatsNew.LastVersionWithout) ||
+           WhatsNew.Releases.Any(r => WhatsNew.ParseVersion(r.Version) is { } v && (v.Major, v.Minor) == (appVersion.Major, appVersion.Minor))),
+          $"{appVersion} fehlt in Core/WhatsNew.cs");
+}
+
 // ---- Update-Hinweis (download/version.json von upmiigo.de)
 {
     var upd = AppUpdate.Parse("""

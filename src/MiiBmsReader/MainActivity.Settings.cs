@@ -106,6 +106,7 @@ public partial class MainActivity
         version.SetTextIsSelectable(true);
         version.SetPadding(0, 0, 0, Dp(6));
         info.AddView(version);
+        if (BuildWhatsNewSetting() is { } whatsNew) info.AddView(whatsNew, TopMargin(4));
 #if !PLAYSTORE // Play-Version bekommt Updates nur über Google Play
         info.AddView(BuildUpdateSetting()); // „Auf Update prüfen“ + Status + „Zum Download“
 #endif

@@ -10,6 +10,10 @@ Gilt für Version 1.6.0 und neuer. IzzyOnDroid und das offizielle F-Droid kommen
 - Änderungen für den Release in `fastlane/metadata/android/de-DE/changelogs/<versionCode>.txt` und `en-US/...` eintragen
   (kurz, höchstens 500 Zeichen).
 
+- Neue Funktionen für die Meldung nach dem Update in `src/MiiBmsReader/Core/WhatsNew.cs` eintragen und in
+  `Assets/i18n/en.json` übersetzen. `tests/CoreTests` schlägt fehl, wenn für eine neue Major.Minor-Version der Eintrag
+  oder eine Übersetzung fehlt. Reine Fehlerbehebungen (nur Patch erhöht) brauchen keinen Eintrag.
+
 ## 2. Release-APK bauen und signieren
 
 **Immer mit dem bisherigen Schlüssel (Zertifikat „CN=Anselm L“) signieren.** Sonst können bestehende Installationen
