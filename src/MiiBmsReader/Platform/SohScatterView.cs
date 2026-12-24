@@ -8,7 +8,7 @@ namespace MiiBmsReader.Platform;
 
 /// <summary>
 /// Punktwolke SOH über Kilometerstand: anonyme Fahrzeuge als blasse Punkte, das eigene Auto
-/// hervorgehoben. Antippen zeigt den nächstgelegenen Punkt. Optional nach Fahrzeugjahr eingefärbt.
+/// hervorgehoben. Antippen zeigt den nächstgelegenen Punkt. Optional nach Fahrzeugjahr eingefärbt und mit Trendlinie.
 /// </summary>
 public class SohScatterView : View
 {
@@ -16,7 +16,7 @@ public class SohScatterView : View
     private SohComparePoint? _own;
     private string? _emptyText;
     private SohComparePoint? _picked;
-    private bool _colorByYear;
+    private bool _colorByYear, _showTrend;
     private readonly Paint[] _yearDots;
     private readonly Paint _unknownDot;
 
@@ -34,7 +34,7 @@ public class SohScatterView : View
     public static readonly Color UnknownYearColor = Color.Rgb(0xB0, 0xB8, 0xC2);
 
     private readonly float _d;
-    private readonly Paint _grid, _axisY, _axisX, _info, _infoBg, _dot, _ownDot, _ownRing, _ownLabel;
+    private readonly Paint _grid, _axisY, _axisX, _info, _infoBg, _dot, _ownDot, _ownRing, _ownLabel, _trendLine;
 
     public SohScatterView(Context ctx) : base(ctx)
     {
@@ -50,6 +50,9 @@ public class SohScatterView : View
         _ownRing.SetStyle(Paint.Style.Stroke);
         _ownLabel = Text(12, UiTheme.MinMark, Paint.Align.Left!);
         _ownLabel.FakeBoldText = true;
+        _trendLine = new Paint { Color = UiTheme.TextPrimary, StrokeWidth = 2 * _d, AntiAlias = true, StrokeCap = Paint.Cap.Round };
+        _trendLine.SetStyle(Paint.Style.Stroke);
+        _trendLine.SetPathEffect(new DashPathEffect([8 * _d, 5 * _d], 0));
         _yearDots = YearGroups.Select(g => new Paint { Color = UiTheme.WithAlpha(g.Color, 190), AntiAlias = true }).ToArray();
         _unknownDot = new Paint { Color = UiTheme.WithAlpha(UnknownYearColor, 170), AntiAlias = true };
     }
@@ -60,6 +63,16 @@ public class SohScatterView : View
         get => _colorByYear;
         set { if (_colorByYear == value) return; _colorByYear = value; Invalidate(); }
     }
+
+    /// <summary>Trendlinie einzeichnen (nur im Bereich der vorhandenen Kilometerstände).</summary>
+    public bool ShowTrend
+    {
+        get => _showTrend;
+        set { if (_showTrend == value) return; _showTrend = value; Invalidate(); }
+    }
+
+    /// <summary>Trend über alle Punkte inklusive eigenem Auto, null bei zu wenigen Daten.</summary>
+    public SohTrend? Trend { get; private set; }
 
     private Paint DotFor(SohComparePoint p)
     {
@@ -80,6 +93,7 @@ public class SohScatterView : View
         _own = own;
         _emptyText = emptyText;
         _picked = null;
+        Trend = SohTrend.Compute(All);
         Invalidate();
     }
 
@@ -179,6 +193,17 @@ public class SohScatterView : View
         // Ohne Jahr zuerst, damit die farbigen Punkte oben liegen
         foreach (var p in _colorByYear ? _others.OrderBy(o => o.Year is null ? 0 : 1) : (IEnumerable<SohComparePoint>)_others)
             canvas.DrawCircle(KmX(r, p.Km, xMax), SohY(r, p.Soh, lo, hi), (_colorByYear ? 4f : 3.5f) * _d, DotFor(p));
+
+        if (_showTrend && Trend is { } t)
+        {
+            canvas.Save();
+            canvas.ClipRect(r);
+            using var path = new Android.Graphics.Path();
+            path.MoveTo(KmX(r, t.KmMin, xMax), SohY(r, t.SohAt(t.KmMin), lo, hi));
+            path.LineTo(KmX(r, t.KmMax, xMax), SohY(r, t.SohAt(t.KmMax), lo, hi));
+            canvas.DrawPath(path, _trendLine);
+            canvas.Restore();
+        }
 
         if (_own is { } o)
         {

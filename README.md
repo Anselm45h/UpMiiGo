@@ -102,6 +102,8 @@ Adressen und Umrechnungen stammen aus dem OVMS-Projekt
 - Fahrzeugjahr (freiwillig, abschaltbar): Erstzulassung aus den Einstellungen, sonst das Modelljahr aus der 10. FIN-Stelle
   (`VinYear` in `Core/SohShare.cs`). Auf dem Handy wird nur das Jahr gespeichert, gesendet wird nur das Jahr.
   Die Punktwolke lässt sich nach Fahrzeugjahr einfärben.
+- Trendlinie (Schalter unter dem Diagramm, Standard aus): lineare Regression über alle angezeigten Fahrzeuge inklusive
+  eigenem, mit Steigung in %p je 10.000 km und R² (`Core/SohTrend.cs`). Ab 5 Fahrzeugen und 10.000 km Spanne, ohne Extrapolation.
 - Kennung (16 Byte) und Geheimnis (32 Byte) entstehen zufällig auf dem Handy. Nur mit dem Geheimnis lässt sich
   der Eintrag ändern oder löschen. Gesendet wird nur bei geöffneter App (App-Start, Reiter „SOH“),
   höchstens einmal am Tag und nur bei geändertem Wert, sonst einmal pro Woche (`SohShare.NeedsUpload`).
