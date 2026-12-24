@@ -881,7 +881,7 @@ await using (var elm = new Elm327Client(new StreamTransport(sim.ToHost, sim.From
     Check("Neu: Eintrag für AppVersion vorhanden", appVersion is not null &&
           (appVersion <= WhatsNew.ParseVersion(WhatsNew.LastVersionWithout) ||
            WhatsNew.Releases.Any(r => WhatsNew.ParseVersion(r.Version) is { } v && (v.Major, v.Minor) == (appVersion.Major, appVersion.Minor))),
-          $"{appVersion} fehlt in Core/WhatsNew.cs");
+          $"AppVersion {appVersion}");
 }
 
 Console.WriteLine(failed == 0 ? "\nAlle Tests bestanden." : $"\n{failed} Test(s) fehlgeschlagen.");
